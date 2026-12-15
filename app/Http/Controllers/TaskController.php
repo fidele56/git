@@ -12,7 +12,7 @@ class TaskController extends Controller
         $tasks = $request->user()->tasks()->latest()->get();
         $total = $tasks->count();
         $done = $tasks->where('done', true)->count();
-        $progress = $total ? round($done / $total * 100) : 0;
+        $progress = $total ? (int) round($done / $total * 100) : 0;
 
         return view('tasks', compact('tasks', 'total', 'done', 'progress'));
     }
@@ -30,7 +30,7 @@ class TaskController extends Controller
         abort_unless($task->user_id === $request->user()->id, 403);
         $task->update(['done' => ! $task->done]);
 
-        return back();
+        return back()->with('celebrate', $task->done);
     }
 
     public function destroy(Request $request, Task $task)
