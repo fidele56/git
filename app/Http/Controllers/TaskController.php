@@ -7,9 +7,9 @@ use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $tasks = Task::latest()->get();
+        $tasks = $request->user()->tasks()->latest()->get();
         $total = $tasks->count();
         $done = $tasks->where('done', true)->count();
         $progress = $total ? round($done / $total * 100) : 0;
@@ -20,20 +20,22 @@ class TaskController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(['title' => 'required|string|max:120']);
-        Task::create($data);
+        $request->user()->tasks()->create($data);
 
         return back();
     }
 
-    public function toggle(Task $task)
+    public function toggle(Request $request, Task $task)
     {
+        abort_unless($task->user_id === $request->user()->id, 403);
         $task->update(['done' => ! $task->done]);
 
         return back();
     }
 
-    public function destroy(Task $task)
+    public function destroy(Request $request, Task $task)
     {
+        abort_unless($task->user_id === $request->user()->id, 403);
         $task->delete();
 
         return back();
