@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return Auth::check()
         ? redirect()->route('tasks.index')
-        : redirect()->route('login');
+        : view('welcome');
 });
 
 Route::get('/dashboard', fn () => redirect()->route('tasks.index'))
