@@ -133,6 +133,8 @@
         <span>👤 {{ Auth::user()->name }}</span>
         <div class="right">
             <a href="{{ route('profile.edit') }}">Profil</a>
+            <a href="{{ route('produits.index') }}">📦 Produits</a>
+            <a href="{{ route('categories.index') }}">🏷️ Catégories</a>
             <form method="POST" action="{{ route('logout') }}" style="display:inline">
                 @csrf
                 <button type="submit" class="linkbtn">Se déconnecter</button>
