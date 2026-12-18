@@ -5,7 +5,10 @@
 @section('content')
     <div class="head">
         <h1>📦 Produits</h1>
-        <a class="btn" href="{{ route('produits.create') }}">+ Nouveau produit</a>
+        <div style="display:flex; gap:10px; flex-wrap:wrap">
+            <a class="btn btn-ghost" href="{{ route('produits.export', request()->query()) }}">📥 Exporter en Excel</a>
+            <a class="btn" href="{{ route('produits.create') }}">+ Nouveau produit</a>
+        </div>
     </div>
 
     <form class="filters" method="GET" action="{{ route('produits.index') }}">

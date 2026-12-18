@@ -4,8 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Categorie;
 use App\Models\Produit;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ProduitController extends Controller
 {
@@ -19,11 +25,16 @@ class ProduitController extends Controller
         ];
     }
 
+    private function filtered(Request $request): Builder
+    {
+        return Produit::with('categorie')
+            ->when($request->filled('categorie'), fn ($q) => $q->where('categorie_id', $request->input('categorie')))
+            ->when($request->filled('q'), fn ($q) => $q->where('nom', 'like', '%'.$request->input('q').'%'));
+    }
+
     public function index(Request $request)
     {
-        $produits = Produit::with('categorie')
-            ->when($request->filled('categorie'), fn ($q) => $q->where('categorie_id', $request->input('categorie')))
-            ->when($request->filled('q'), fn ($q) => $q->where('nom', 'like', '%'.$request->input('q').'%'))
+        $produits = $this->filtered($request)
             ->latest()
             ->paginate(12)
             ->withQueryString();
@@ -31,6 +42,54 @@ class ProduitController extends Controller
         $categories = Categorie::orderBy('nom')->get();
 
         return view('produits.index', compact('produits', 'categories'));
+    }
+
+    public function export(Request $request)
+    {
+        $produits = $this->filtered($request)->orderBy('id')->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Produits');
+
+        $headers = ['ID', 'Nom', 'Catégorie', 'Description', 'Photo (URL)', 'Créé le'];
+        foreach ($headers as $i => $titre) {
+            $cell = Coordinate::stringFromColumnIndex($i + 1).'1';
+            $sheet->setCellValueExplicit($cell, $titre, DataType::TYPE_STRING);
+        }
+
+        $ligne = 2;
+        foreach ($produits as $produit) {
+            $sheet->setCellValueExplicit("A{$ligne}", $produit->id, DataType::TYPE_NUMERIC);
+            // TYPE_STRING évite qu'un texte commençant par "=" soit exécuté comme formule
+            $sheet->setCellValueExplicit("B{$ligne}", (string) $produit->nom, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$ligne}", (string) $produit->categorie?->nom, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$ligne}", (string) $produit->description, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("E{$ligne}", (string) $produit->photo_url, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$ligne}", $produit->created_at?->format('d/m/Y H:i') ?? '', DataType::TYPE_STRING);
+            $ligne++;
+        }
+
+        $derniere = max($ligne - 1, 1);
+
+        // Mise en forme
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1:F1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('6D4AFF');
+        foreach (['A', 'B', 'C', 'E', 'F'] as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet->getColumnDimension('D')->setWidth(50);
+        $sheet->getStyle("D2:D{$derniere}")->getAlignment()->setWrapText(true);
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:F{$derniere}");
+
+        $nomFichier = 'produits-'.now()->format('Y-m-d').'.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, $nomFichier, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function create()
